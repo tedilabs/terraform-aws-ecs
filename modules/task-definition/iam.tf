@@ -11,7 +11,7 @@ locals {
 
 module "role__task_execution" {
   source  = "tedilabs/account/aws//modules/iam-role"
-  version = "~> 0.34.0"
+  version = "~> 0.35.0"
 
   count = var.default_task_execution_role.enabled ? 1 : 0
 
@@ -67,7 +67,7 @@ module "role__task_execution" {
 
 module "role__task" {
   source  = "tedilabs/account/aws//modules/iam-role"
-  version = "~> 0.34.0"
+  version = "~> 0.35.0"
 
   count = var.default_task_role.enabled ? 1 : 0
 

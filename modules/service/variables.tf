@@ -17,7 +17,7 @@ variable "cluster" {
   nullable    = false
 
   validation {
-    condition     = !startswith(var.cluster, "arn:aws:ecs:")
+    condition     = !can(provider::aws::arn_parse(var.cluster))
     error_message = "`cluster` should be a name of the ECS cluster, not ARN. Please provide the cluster name only."
   }
 }

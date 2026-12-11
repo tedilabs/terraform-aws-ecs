@@ -413,23 +413,68 @@ variable "wait_for_steady_state" {
 
 variable "auto_scaling" {
   description = <<EOF
-  (Optional) A configuration of the auto scaling for the service. `auto_scaling` as defined below.
+  (Optional) A configuration of the auto scaling for the service. Application Auto Scaling adjusts the desired count of the service between `min_count` and `max_count`, and `deployment.desired_count` is ignored after the service is created. Only supported for services using the `REPLICA` scheduling strategy. `auto_scaling` as defined below.
     (Optional) `enabled` - Whether to enable auto scaling. Defaults to `false`.
-    (Optional) `min_count` - The minimum number of tasks. Defaults to `1`.
-    (Optional) `max_count` - The maximum number of tasks. Defaults to `1`.
-    (Optional) `target_tracking_policies` - A list of target tracking scaling policies. Each item of `target_tracking_policies` as defined below.
-      (Required) `name` - The name of the scaling policy.
-      (Required) `metric` - The metric type. Valid values are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`.
+    (Optional) `min_count` - The minimum number of tasks. Scaling policies do not scale in below this value. Defaults to `1`.
+    (Optional) `max_count` - The maximum number of tasks. Scaling policies do not scale out above this value. Defaults to `1`.
+    (Optional) `suspension` - The configuration to suspend the scaling activities of the service. Application Auto Scaling turns off scale-in during deployments, except for the `EXTERNAL` deployment controller; use it to suspend scale-out as well, for example during a deployment or an incident. `suspension` as defined below.
+      (Optional) `scale_in` - Whether to suspend the scale-in activities triggered by scaling policies. Defaults to `false`.
+      (Optional) `scale_out` - Whether to suspend the scale-out activities triggered by scaling policies. Defaults to `false`.
+      (Optional) `scheduled_scaling` - Whether to suspend the scaling activities of scheduled actions. Defaults to `false`.
+    (Optional) `target_tracking_policies` - A list of target tracking scaling policies. A target tracking policy adjusts the number of tasks to keep a metric at the target value. Each policy must track a different metric. Each item of `target_tracking_policies` as defined below.
+      (Required) `name` - The name of the scaling policy. Must be unique across `target_tracking_policies`, `step_scaling_policies` and `predictive_scaling_policies`.
+      (Required) `metric` - The metric type. Valid values are `CPU`, `CPU_HIGH_RESOLUTION`, `MEMORY`, `MEMORY_HIGH_RESOLUTION`, `ALB_REQUEST_COUNT`.
+        `CPU` - The average CPU utilization of the service (`ECSServiceAverageCPUUtilization`).
+        `CPU_HIGH_RESOLUTION` - The average CPU utilization of the service at 20-second resolution (`ECSServiceAverageCPUUtilizationHighResolution`). Requires the 20-second resolution of the `CPUUtilization` metric on the service, which this module does not configure.
+        `MEMORY` - The average memory utilization of the service (`ECSServiceAverageMemoryUtilization`).
+        `MEMORY_HIGH_RESOLUTION` - The average memory utilization of the service at 20-second resolution (`ECSServiceAverageMemoryUtilizationHighResolution`). Requires the 20-second resolution of the `MemoryUtilization` metric on the service, which this module does not configure.
+        `ALB_REQUEST_COUNT` - The number of requests per task from the target group of an Application Load Balancer (`ALBRequestCountPerTarget`). Not supported for the `CODE_DEPLOY` deployment controller.
       (Required) `target_value` - The target value for the metric.
       (Optional) `scale_in_cooldown` - The amount of time (in seconds) after a scale-in activity completes before another can start. Defaults to `300`.
       (Optional) `scale_out_cooldown` - The amount of time (in seconds) after a scale-out activity completes before another can start. Defaults to `300`.
-      (Optional) `alb_resource_label` - Required when `metric` is `ALB_REQUEST_COUNT`. The resource label for the ALB target group.
+      (Optional) `alb_resource_label` - The resource label to identify the target group, in the format `{load-balancer-arn-suffix}/{target-group-arn-suffix}`. Required when `metric` is `ALB_REQUEST_COUNT`. The target group must be attached to the service with `load_balancers`.
       (Optional) `disable_scale_in` - Whether scale in by the target tracking policy is disabled. Defaults to `false`.
+    (Optional) `step_scaling_policies` - A list of step scaling policies. A step scaling policy adjusts the number of tasks by steps that depend on the size of the alarm breach. The policy does nothing until a CloudWatch alarm invokes it; create the alarm outside of this module and set the policy ARN from the `auto_scaling` output as an alarm action. Each item of `step_scaling_policies` as defined below.
+      (Required) `name` - The name of the scaling policy. Must be unique across `target_tracking_policies`, `step_scaling_policies` and `predictive_scaling_policies`.
+      (Required) `adjustment_type` - How to apply `adjustment` of `steps`. Valid values are `ChangeInCapacity` to add or remove the number of tasks, `PercentChangeInCapacity` to add or remove the percentage of the current number of tasks, and `ExactCapacity` to set the number of tasks.
+      (Required) `steps` - A list of the step adjustments. The bounds are the difference between the metric and the alarm threshold. For example, with a threshold of `60`, `lower_bound = 0` and `upper_bound = 10` mean a metric from `60` to `70`. Each item of `steps` as defined below.
+        (Optional) `lower_bound` - The lower bound of the difference between the metric and the alarm threshold. If not provided, the step has no lower bound.
+        (Optional) `upper_bound` - The upper bound of the difference between the metric and the alarm threshold. Must be greater than `lower_bound`. If not provided, the step has no upper bound.
+        (Required) `adjustment` - The amount to scale by when the metric is within the step. With `ChangeInCapacity` and `PercentChangeInCapacity`, a positive value scales out, and a negative value scales in. With `ExactCapacity`, the number of tasks to set.
+      (Optional) `cooldown` - The amount of time (in seconds) to wait for a previous scaling activity of the policy to take effect. If not provided, `300` is used.
+      (Optional) `metric_aggregation_type` - The aggregation type of the metric. Valid values are `Average`, `Minimum` and `Maximum`. Defaults to `Average`.
+      (Optional) `min_adjustment_magnitude` - The minimum number of tasks to adjust by when `adjustment_type` is `PercentChangeInCapacity`. Can be set only when `adjustment_type` is `PercentChangeInCapacity`.
+    (Optional) `predictive_scaling_policies` - A list of predictive scaling policies. A predictive scaling policy forecasts the load from at least 24 hours of metric history and scales out ahead of it. It does not scale in by itself, so use it with a target tracking or step scaling policy. Each item of `predictive_scaling_policies` as defined below.
+      (Required) `name` - The name of the scaling policy. Must be unique across `target_tracking_policies`, `step_scaling_policies` and `predictive_scaling_policies`.
+      (Required) `metrics` - A list of the metric pairs to forecast and scale on. Each item of `metrics` as defined below.
+        (Required) `metric` - The metric pair type. Valid values are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`.
+          `CPU` - The CPU utilization of the service (`ECSServiceCPUUtilization`).
+          `MEMORY` - The memory utilization of the service (`ECSServiceMemoryUtilization`).
+          `ALB_REQUEST_COUNT` - The number of requests from the target group of an Application Load Balancer (`ALBRequestCount`).
+        (Required) `target_value` - The target value for the scaling metric.
+        (Optional) `alb_resource_label` - The resource label to identify the target group, in the format `{load-balancer-arn-suffix}/{target-group-arn-suffix}`. Required when `metric` is `ALB_REQUEST_COUNT`. The target group must be attached to the service with `load_balancers`.
+      (Optional) `mode` - The mode of the predictive scaling policy. Valid values are `ForecastOnly` and `ForecastAndScale`. Start with `ForecastOnly` to evaluate the forecast before it scales the service. Defaults to `ForecastOnly`.
+      (Optional) `scheduling_buffer_time` - The amount of time (in seconds) to scale out ahead of the forecast. Valid values are from `0` to `3600`. If not provided, `300` is used.
+      (Optional) `max_capacity_breach_behavior` - The behavior when the forecast number of tasks approaches or exceeds `max_count`. Valid values are `HonorMaxCapacity` and `IncreaseMaxCapacity`. Defaults to `HonorMaxCapacity`.
+      (Optional) `max_capacity_buffer` - The size of the buffer, in percent of the forecast number of tasks, when the forecast is close to or exceeds `max_count`. Required when `max_capacity_breach_behavior` is `IncreaseMaxCapacity`, and cannot be set otherwise. Valid values are from `0` to `100`.
+    (Optional) `scheduled_actions` - A list of scheduled actions. A scheduled action changes `min_count` and `max_count` at the scheduled time, and scaling policies keep working within the new range. Terraform reverts the range to `min_count` and `max_count` of `auto_scaling` on the next apply. Each item of `scheduled_actions` as defined below.
+      (Required) `name` - The name of the scheduled action. Must be unique in `scheduled_actions`.
+      (Required) `schedule` - The schedule of the action. Supports `at(yyyy-mm-ddThh:mm:ss)` for a one-time action, `rate(value unit)` and `cron(fields)` for a recurring action.
+      (Optional) `timezone` - The time zone of `at()` and `cron()` expressions in `schedule`, such as `Asia/Seoul`. Cannot be set with `start_time` or `end_time`. If not provided, `UTC` is used.
+      (Optional) `start_time` - The date and time to start the recurring schedule, in RFC 3339 format such as `2026-01-01T00:00:00Z`. Cannot be set with `timezone`.
+      (Optional) `end_time` - The date and time to end the recurring schedule, in RFC 3339 format such as `2026-01-01T00:00:00Z`. Cannot be set with `timezone`.
+      (Optional) `min_count` - The minimum number of tasks to set at the scheduled time. At least one of `min_count` or `max_count` is required.
+      (Optional) `max_count` - The maximum number of tasks to set at the scheduled time. At least one of `min_count` or `max_count` is required.
   EOF
   type = object({
     enabled   = optional(bool, false)
     min_count = optional(number, 1)
     max_count = optional(number, 1)
+    suspension = optional(object({
+      scale_in          = optional(bool, false)
+      scale_out         = optional(bool, false)
+      scheduled_scaling = optional(bool, false)
+    }), {})
     target_tracking_policies = optional(list(object({
       name               = string
       metric             = string
@@ -439,24 +484,120 @@ variable "auto_scaling" {
       alb_resource_label = optional(string)
       disable_scale_in   = optional(bool, false)
     })), [])
+    step_scaling_policies = optional(list(object({
+      name            = string
+      adjustment_type = string
+      steps = list(object({
+        lower_bound = optional(number)
+        upper_bound = optional(number)
+        adjustment  = number
+      }))
+      cooldown                 = optional(number)
+      metric_aggregation_type  = optional(string, "Average")
+      min_adjustment_magnitude = optional(number)
+    })), [])
+    predictive_scaling_policies = optional(list(object({
+      name = string
+      metrics = list(object({
+        metric             = string
+        target_value       = number
+        alb_resource_label = optional(string)
+      }))
+      mode                         = optional(string, "ForecastOnly")
+      scheduling_buffer_time       = optional(number)
+      max_capacity_breach_behavior = optional(string, "HonorMaxCapacity")
+      max_capacity_buffer          = optional(number)
+    })), [])
+    scheduled_actions = optional(list(object({
+      name       = string
+      schedule   = string
+      timezone   = optional(string)
+      start_time = optional(string)
+      end_time   = optional(string)
+      min_count  = optional(number)
+      max_count  = optional(number)
+    })), [])
   })
   default  = {}
   nullable = false
 
   validation {
+    condition     = !var.auto_scaling.enabled || var.deployment.scheduling_strategy == "REPLICA"
+    error_message = "`auto_scaling` is only supported for services using the `REPLICA` scheduling strategy. A `DAEMON` service runs one task on each container instance."
+  }
+  validation {
     condition = alltrue([
       for policy in var.auto_scaling.target_tracking_policies :
-      contains(["CPU", "MEMORY", "ALB_REQUEST_COUNT"], policy.metric)
+      contains(keys(local.auto_scaling_target_tracking_metrics), policy.metric)
     ])
-    error_message = "Valid values for `auto_scaling.target_tracking_policies.metric` are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`."
+    error_message = "Valid values for `auto_scaling.target_tracking_policies.metric` are `CPU`, `CPU_HIGH_RESOLUTION`, `MEMORY`, `MEMORY_HIGH_RESOLUTION`, `ALB_REQUEST_COUNT`."
   }
-
   validation {
     condition = alltrue([
       for policy in var.auto_scaling.target_tracking_policies :
       policy.metric != "ALB_REQUEST_COUNT" || policy.alb_resource_label != null
     ])
     error_message = "`auto_scaling.target_tracking_policies.alb_resource_label` is required when `metric` is `ALB_REQUEST_COUNT`."
+  }
+  validation {
+    condition = alltrue([
+      for policy in var.auto_scaling.target_tracking_policies :
+      anytrue([
+        for lb in var.load_balancers :
+        endswith(policy.alb_resource_label, "/${provider::aws::arn_parse(lb.target_group).resource}")
+      ])
+      if policy.metric == "ALB_REQUEST_COUNT" && policy.alb_resource_label != null
+    ])
+    error_message = "`auto_scaling.target_tracking_policies.alb_resource_label` must identify a target group attached to the service with `load_balancers`."
+  }
+  validation {
+    condition = (length(var.auto_scaling.target_tracking_policies)
+      == length(distinct([
+        for policy in var.auto_scaling.target_tracking_policies :
+        [policy.metric, policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null]
+      ]))
+    )
+    error_message = "Each of `auto_scaling.target_tracking_policies` must track a different metric."
+  }
+  validation {
+    condition = (var.deployment.controller_type != "CODE_DEPLOY"
+      || alltrue([
+        for policy in var.auto_scaling.target_tracking_policies :
+        policy.metric != "ALB_REQUEST_COUNT"
+      ])
+    )
+    error_message = "`auto_scaling.target_tracking_policies.metric` cannot be `ALB_REQUEST_COUNT` for the `CODE_DEPLOY` deployment controller."
+  }
+  validation {
+    condition = alltrue(flatten([
+      for policy in var.auto_scaling.predictive_scaling_policies : [
+        for metric in policy.metrics :
+        contains(keys(local.auto_scaling_predictive_metrics), metric.metric)
+      ]
+    ]))
+    error_message = "Valid values for `auto_scaling.predictive_scaling_policies.metrics.metric` are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`."
+  }
+  validation {
+    condition = alltrue(flatten([
+      for policy in var.auto_scaling.predictive_scaling_policies : [
+        for metric in policy.metrics :
+        metric.metric != "ALB_REQUEST_COUNT" || metric.alb_resource_label != null
+      ]
+    ]))
+    error_message = "`auto_scaling.predictive_scaling_policies.metrics.alb_resource_label` is required when `metric` is `ALB_REQUEST_COUNT`."
+  }
+  validation {
+    condition = alltrue(flatten([
+      for policy in var.auto_scaling.predictive_scaling_policies : [
+        for metric in policy.metrics :
+        anytrue([
+          for lb in var.load_balancers :
+          endswith(metric.alb_resource_label, "/${provider::aws::arn_parse(lb.target_group).resource}")
+        ])
+        if metric.metric == "ALB_REQUEST_COUNT" && metric.alb_resource_label != null
+      ]
+    ]))
+    error_message = "`auto_scaling.predictive_scaling_policies.metrics.alb_resource_label` must identify a target group attached to the service with `load_balancers`."
   }
 }
 

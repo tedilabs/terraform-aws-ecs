@@ -159,18 +159,52 @@ output "load_balancers" {
 }
 
 output "auto_scaling" {
-  description = "The auto scaling configuration of the service."
+  description = <<EOF
+  The auto scaling configuration of the service.
+    `enabled` - Whether auto scaling is enabled for the service.
+    `min_count` - The minimum number of tasks.
+    `max_count` - The maximum number of tasks.
+    `suspension` - The configuration to suspend the scaling activities of the service.
+    `target_tracking_policies` - A map of the target tracking scaling policies. Each key is the name of the policy, and each value is the configuration of the policy with `arn` and `alarms`, the list of ARNs of the CloudWatch alarms that Application Auto Scaling manages for the policy.
+    `step_scaling_policies` - A map of the step scaling policies. Each key is the name of the policy, and each value is the configuration of the policy with `arn` and `alarms`, the list of ARNs of the CloudWatch alarms that invoke the policy. Use `arn` as an action of the CloudWatch alarm that invokes the policy.
+    `predictive_scaling_policies` - A map of the predictive scaling policies. Each key is the name of the policy, and each value is the configuration of the policy with `arn`.
+    `scheduled_actions` - A map of the scheduled actions. Each key is the name of the scheduled action, and each value is the configuration of the scheduled action with `arn`.
+  EOF
   value = {
-    enabled   = var.auto_scaling.enabled
-    min_count = var.auto_scaling.min_count
-    max_count = var.auto_scaling.max_count
-    target_tracking_policies = [
-      for policy in var.auto_scaling.target_tracking_policies : {
-        name         = policy.name
-        metric       = policy.metric
-        target_value = policy.target_value
-      }
-    ]
+    enabled    = var.auto_scaling.enabled
+    min_count  = var.auto_scaling.min_count
+    max_count  = var.auto_scaling.max_count
+    suspension = var.auto_scaling.suspension
+    target_tracking_policies = {
+      for policy in var.auto_scaling.target_tracking_policies :
+      policy.name => merge(policy, {
+        arn    = module.auto_scaling[0].target_tracking_policies[policy.name].arn
+        alarms = module.auto_scaling[0].target_tracking_policies[policy.name].alarms
+      })
+      if var.auto_scaling.enabled
+    }
+    step_scaling_policies = {
+      for policy in var.auto_scaling.step_scaling_policies :
+      policy.name => merge(policy, {
+        arn    = module.auto_scaling[0].step_scaling_policies[policy.name].arn
+        alarms = module.auto_scaling[0].step_scaling_policies[policy.name].alarms
+      })
+      if var.auto_scaling.enabled
+    }
+    predictive_scaling_policies = {
+      for policy in var.auto_scaling.predictive_scaling_policies :
+      policy.name => merge(policy, {
+        arn = module.auto_scaling[0].predictive_scaling_policies[policy.name].arn
+      })
+      if var.auto_scaling.enabled
+    }
+    scheduled_actions = {
+      for action in var.auto_scaling.scheduled_actions :
+      action.name => merge(action, {
+        arn = module.auto_scaling[0].scheduled_actions[action.name].arn
+      })
+      if var.auto_scaling.enabled
+    }
   }
 }
 

@@ -20,14 +20,6 @@ data "aws_ecs_cluster" "this" {
   cluster_name = var.cluster
 }
 
-locals {
-  auto_scaling_metric = {
-    "CPU"               = "ECSServiceAverageCPUUtilization"
-    "MEMORY"            = "ECSServiceAverageMemoryUtilization"
-    "ALB_REQUEST_COUNT" = "ALBRequestCountPerTarget"
-  }
-}
-
 
 ###################################################
 # ECS Service
@@ -265,51 +257,5 @@ resource "aws_ecs_service" "this" {
     ignore_changes = [
       desired_count,
     ]
-  }
-}
-
-
-###################################################
-# Auto Scaling
-###################################################
-
-resource "aws_appautoscaling_target" "this" {
-  count = var.auto_scaling.enabled ? 1 : 0
-
-  region = var.region
-
-  service_namespace  = "ecs"
-  resource_id        = "service/${var.cluster}/${aws_ecs_service.this.name}"
-  scalable_dimension = "ecs:service:DesiredCount"
-
-  min_capacity = var.auto_scaling.min_count
-  max_capacity = var.auto_scaling.max_count
-}
-
-resource "aws_appautoscaling_policy" "this" {
-  for_each = {
-    for policy in var.auto_scaling.target_tracking_policies :
-    policy.name => policy
-    if var.auto_scaling.enabled
-  }
-
-  region = var.region
-
-  name               = each.key
-  service_namespace  = "ecs"
-  resource_id        = aws_appautoscaling_target.this[0].resource_id
-  scalable_dimension = aws_appautoscaling_target.this[0].scalable_dimension
-  policy_type        = "TargetTrackingScaling"
-
-  target_tracking_scaling_policy_configuration {
-    target_value       = each.value.target_value
-    scale_in_cooldown  = each.value.scale_in_cooldown
-    scale_out_cooldown = each.value.scale_out_cooldown
-    disable_scale_in   = each.value.disable_scale_in
-
-    predefined_metric_specification {
-      predefined_metric_type = local.auto_scaling_metric[each.value.metric]
-      resource_label         = each.value.metric == "ALB_REQUEST_COUNT" ? each.value.alb_resource_label : null
-    }
   }
 }

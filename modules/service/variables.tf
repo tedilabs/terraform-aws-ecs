@@ -41,6 +41,8 @@ variable "task_tags_propagation" {
     source                   = optional(string, "NONE")
     ecs_managed_tags_enabled = optional(bool, true)
   })
+  default  = {}
+  nullable = false
 
   validation {
     condition     = contains(["NONE", "SERVICE", "TASK_DEFINITION"], var.task_tags_propagation.source)

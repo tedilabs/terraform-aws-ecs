@@ -448,13 +448,12 @@ variable "auto_scaling" {
       (Optional) `min_adjustment_magnitude` - The minimum number of tasks to adjust by when `adjustment_type` is `PercentChangeInCapacity`. Can be set only when `adjustment_type` is `PercentChangeInCapacity`.
     (Optional) `predictive_scaling_policies` - A list of predictive scaling policies. A predictive scaling policy forecasts the load from at least 24 hours of metric history and scales out ahead of it. It does not scale in by itself, so use it with a target tracking or step scaling policy. Each item of `predictive_scaling_policies` as defined below.
       (Required) `name` - The name of the scaling policy. Must be unique across `target_tracking_policies`, `step_scaling_policies` and `predictive_scaling_policies`.
-      (Required) `metrics` - A list of the metric pairs to forecast and scale on. Each item of `metrics` as defined below.
-        (Required) `metric` - The metric pair type. Valid values are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`.
-          `CPU` - The CPU utilization of the service (`ECSServiceCPUUtilization`).
-          `MEMORY` - The memory utilization of the service (`ECSServiceMemoryUtilization`).
-          `ALB_REQUEST_COUNT` - The number of requests from the target group of an Application Load Balancer (`ALBRequestCount`).
-        (Required) `target_value` - The target value for the scaling metric.
-        (Optional) `alb_resource_label` - The resource label to identify the target group, in the format `{load-balancer-arn-suffix}/{target-group-arn-suffix}`. Required when `metric` is `ALB_REQUEST_COUNT`. The target group must be attached to the service with `load_balancers`.
+      (Required) `metric` - The metric pair type to forecast and scale on. Valid values are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`.
+        `CPU` - The CPU utilization of the service (`ECSServiceCPUUtilization`).
+        `MEMORY` - The memory utilization of the service (`ECSServiceMemoryUtilization`).
+        `ALB_REQUEST_COUNT` - The number of requests from the target group of an Application Load Balancer (`ALBRequestCount`).
+      (Required) `target_value` - The target value for the scaling metric.
+      (Optional) `alb_resource_label` - The resource label to identify the target group, in the format `{load-balancer-arn-suffix}/{target-group-arn-suffix}`. Required when `metric` is `ALB_REQUEST_COUNT`. The target group must be attached to the service with `load_balancers`.
       (Optional) `mode` - The mode of the predictive scaling policy. Valid values are `ForecastOnly` and `ForecastAndScale`. Start with `ForecastOnly` to evaluate the forecast before it scales the service. Defaults to `ForecastOnly`.
       (Optional) `scheduling_buffer_time` - The amount of time (in seconds) to scale out ahead of the forecast. Valid values are from `0` to `3600`. If not provided, `300` is used.
       (Optional) `max_capacity_breach_behavior` - The behavior when the forecast number of tasks approaches or exceeds `max_count`. Valid values are `HonorMaxCapacity` and `IncreaseMaxCapacity`. Defaults to `HonorMaxCapacity`.
@@ -499,12 +498,10 @@ variable "auto_scaling" {
       min_adjustment_magnitude = optional(number)
     })), [])
     predictive_scaling_policies = optional(list(object({
-      name = string
-      metrics = list(object({
-        metric             = string
-        target_value       = number
-        alb_resource_label = optional(string)
-      }))
+      name                         = string
+      metric                       = string
+      target_value                 = number
+      alb_resource_label           = optional(string)
       mode                         = optional(string, "ForecastOnly")
       scheduling_buffer_time       = optional(number)
       max_capacity_breach_behavior = optional(string, "HonorMaxCapacity")
@@ -571,35 +568,29 @@ variable "auto_scaling" {
     error_message = "`auto_scaling.target_tracking_policies.metric` cannot be `ALB_REQUEST_COUNT` for the `CODE_DEPLOY` deployment controller."
   }
   validation {
-    condition = alltrue(flatten([
-      for policy in var.auto_scaling.predictive_scaling_policies : [
-        for metric in policy.metrics :
-        contains(keys(local.auto_scaling_predictive_metrics), metric.metric)
-      ]
-    ]))
-    error_message = "Valid values for `auto_scaling.predictive_scaling_policies.metrics.metric` are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`."
+    condition = alltrue([
+      for policy in var.auto_scaling.predictive_scaling_policies :
+      contains(keys(local.auto_scaling_predictive_metrics), policy.metric)
+    ])
+    error_message = "Valid values for `auto_scaling.predictive_scaling_policies.metric` are `CPU`, `MEMORY`, `ALB_REQUEST_COUNT`."
   }
   validation {
-    condition = alltrue(flatten([
-      for policy in var.auto_scaling.predictive_scaling_policies : [
-        for metric in policy.metrics :
-        metric.metric != "ALB_REQUEST_COUNT" || metric.alb_resource_label != null
-      ]
-    ]))
-    error_message = "`auto_scaling.predictive_scaling_policies.metrics.alb_resource_label` is required when `metric` is `ALB_REQUEST_COUNT`."
+    condition = alltrue([
+      for policy in var.auto_scaling.predictive_scaling_policies :
+      policy.metric != "ALB_REQUEST_COUNT" || policy.alb_resource_label != null
+    ])
+    error_message = "`auto_scaling.predictive_scaling_policies.alb_resource_label` is required when `metric` is `ALB_REQUEST_COUNT`."
   }
   validation {
-    condition = alltrue(flatten([
-      for policy in var.auto_scaling.predictive_scaling_policies : [
-        for metric in policy.metrics :
-        anytrue([
-          for lb in var.load_balancers :
-          endswith(metric.alb_resource_label, "/${provider::aws::arn_parse(lb.target_group).resource}")
-        ])
-        if metric.metric == "ALB_REQUEST_COUNT" && metric.alb_resource_label != null
-      ]
-    ]))
-    error_message = "`auto_scaling.predictive_scaling_policies.metrics.alb_resource_label` must identify a target group attached to the service with `load_balancers`."
+    condition = alltrue([
+      for policy in var.auto_scaling.predictive_scaling_policies :
+      anytrue([
+        for lb in var.load_balancers :
+        endswith(policy.alb_resource_label, "/${provider::aws::arn_parse(lb.target_group).resource}")
+      ])
+      if policy.metric == "ALB_REQUEST_COUNT" && policy.alb_resource_label != null
+    ])
+    error_message = "`auto_scaling.predictive_scaling_policies.alb_resource_label` must identify a target group attached to the service with `load_balancers`."
   }
 }
 

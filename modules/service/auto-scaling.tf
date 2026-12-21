@@ -71,16 +71,12 @@ module "auto_scaling" {
   ]
   predictive_scaling_policies = [
     for policy in var.auto_scaling.predictive_scaling_policies : {
-      name = policy.name
-      metrics = [
-        for metric in policy.metrics : {
-          target_value = metric.target_value
-          predefined_metric_pair = {
-            type           = local.auto_scaling_predictive_metrics[metric.metric]
-            resource_label = metric.metric == "ALB_REQUEST_COUNT" ? metric.alb_resource_label : null
-          }
-        }
-      ]
+      name         = policy.name
+      target_value = policy.target_value
+      predefined_metric_pair = {
+        type           = local.auto_scaling_predictive_metrics[policy.metric]
+        resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+      }
       mode                         = policy.mode
       scheduling_buffer_time       = policy.scheduling_buffer_time
       max_capacity_breach_behavior = policy.max_capacity_breach_behavior

@@ -1,36 +1,3 @@
-locals {
-  # Predefined metric types of target tracking scaling policies for ECS services.
-  # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredefinedMetricSpecification.html
-  auto_scaling_target_tracking_metrics = {
-    "CPU"                    = "ECSServiceAverageCPUUtilization"
-    "CPU_HIGH_RESOLUTION"    = "ECSServiceAverageCPUUtilizationHighResolution"
-    "MEMORY"                 = "ECSServiceAverageMemoryUtilization"
-    "MEMORY_HIGH_RESOLUTION" = "ECSServiceAverageMemoryUtilizationHighResolution"
-    "ALB_REQUEST_COUNT"      = "ALBRequestCountPerTarget"
-  }
-
-  # Predefined metric pair, load metric and scaling metric types of predictive scaling policies for ECS services.
-  # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredictiveScalingPredefinedMetricPairSpecification.html
-  # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredictiveScalingPredefinedLoadMetricSpecification.html
-  # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredictiveScalingPredefinedScalingMetricSpecification.html
-  auto_scaling_predictive_metrics = {
-    "CPU"               = "ECSServiceCPUUtilization"
-    "MEMORY"            = "ECSServiceMemoryUtilization"
-    "ALB_REQUEST_COUNT" = "ALBRequestCount"
-  }
-  auto_scaling_predictive_load_metrics = {
-    "CPU"               = "ECSServiceTotalCPUUtilization"
-    "MEMORY"            = "ECSServiceTotalMemoryUtilization"
-    "ALB_REQUEST_COUNT" = "TotalALBRequestCount"
-  }
-  auto_scaling_predictive_scaling_metrics = {
-    "CPU"               = "ECSServiceAverageCPUUtilization"
-    "MEMORY"            = "ECSServiceAverageMemoryUtilization"
-    "ALB_REQUEST_COUNT" = "ALBRequestCountPerTarget"
-  }
-}
-
-
 ###################################################
 # Auto Scaling
 ###################################################
@@ -49,8 +16,8 @@ module "auto_scaling" {
   resource_id        = "service/${var.cluster}/${aws_ecs_service.this.name}"
   scalable_dimension = "ecs:service:DesiredCount"
 
-  min_capacity = var.auto_scaling.min_count
-  max_capacity = var.auto_scaling.max_count
+  min_capacity = var.auto_scaling.min_capacity
+  max_capacity = var.auto_scaling.max_capacity
 
   suspension = var.auto_scaling.suspension
 
@@ -60,8 +27,8 @@ module "auto_scaling" {
       target_value = policy.target_value
       predefined_metric = (policy.metric != null
         ? {
-          type           = local.auto_scaling_target_tracking_metrics[policy.metric]
-          resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+          type           = policy.metric
+          resource_label = policy.metric == "ALBRequestCountPerTarget" ? policy.alb_resource_label : null
         }
         : null
       )
@@ -92,22 +59,22 @@ module "auto_scaling" {
       target_value = policy.target_value
       predefined_metric_pair = (policy.metric != null
         ? {
-          type           = local.auto_scaling_predictive_metrics[policy.metric]
-          resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+          type           = policy.metric
+          resource_label = policy.metric == "ALBRequestCount" ? policy.alb_resource_label : null
         }
         : null
       )
       predefined_load_metric = (policy.load_metric != null
         ? {
-          type           = local.auto_scaling_predictive_load_metrics[policy.load_metric]
-          resource_label = policy.load_metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+          type           = policy.load_metric
+          resource_label = policy.load_metric == "TotalALBRequestCount" ? policy.alb_resource_label : null
         }
         : null
       )
       predefined_scaling_metric = (policy.scaling_metric != null
         ? {
-          type           = local.auto_scaling_predictive_scaling_metrics[policy.scaling_metric]
-          resource_label = policy.scaling_metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+          type           = policy.scaling_metric
+          resource_label = policy.scaling_metric == "ALBRequestCountPerTarget" ? policy.alb_resource_label : null
         }
         : null
       )
@@ -127,8 +94,8 @@ module "auto_scaling" {
       timezone     = action.timezone
       start_time   = action.start_time
       end_time     = action.end_time
-      min_capacity = action.min_count
-      max_capacity = action.max_count
+      min_capacity = action.min_capacity
+      max_capacity = action.max_capacity
     }
   ]
 

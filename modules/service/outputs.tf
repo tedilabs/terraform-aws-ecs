@@ -162,8 +162,8 @@ output "auto_scaling" {
   description = <<EOF
   The auto scaling configuration of the service.
     `enabled` - Whether auto scaling is enabled for the service.
-    `min_count` - The minimum number of tasks.
-    `max_count` - The maximum number of tasks.
+    `min_capacity` - The minimum number of tasks.
+    `max_capacity` - The maximum number of tasks.
     `suspension` - The configuration to suspend the scaling activities of the service.
     `target_tracking_policies` - A map of the target tracking scaling policies. Each key is the name of the policy, and each value is the configuration of the policy with `arn` and `alarms`, the list of ARNs of the CloudWatch alarms that Application Auto Scaling manages for the policy.
     `step_scaling_policies` - A map of the step scaling policies. Each key is the name of the policy, and each value is the configuration of the policy with `arn` and `alarms`, the list of ARNs of the CloudWatch alarms that invoke the policy. Use `arn` as an action of the CloudWatch alarm that invokes the policy.
@@ -171,10 +171,10 @@ output "auto_scaling" {
     `scheduled_actions` - A map of the scheduled actions. Each key is the name of the scheduled action, and each value is the configuration of the scheduled action with `arn`.
   EOF
   value = {
-    enabled    = var.auto_scaling.enabled
-    min_count  = var.auto_scaling.min_count
-    max_count  = var.auto_scaling.max_count
-    suspension = var.auto_scaling.suspension
+    enabled      = var.auto_scaling.enabled
+    min_capacity = var.auto_scaling.min_capacity
+    max_capacity = var.auto_scaling.max_capacity
+    suspension   = var.auto_scaling.suspension
     target_tracking_policies = {
       for policy in var.auto_scaling.target_tracking_policies :
       policy.name => merge(policy, {

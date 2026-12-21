@@ -9,12 +9,24 @@ locals {
     "ALB_REQUEST_COUNT"      = "ALBRequestCountPerTarget"
   }
 
-  # Predefined metric pair types of predictive scaling policies for ECS services.
+  # Predefined metric pair, load metric and scaling metric types of predictive scaling policies for ECS services.
   # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredictiveScalingPredefinedMetricPairSpecification.html
+  # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredictiveScalingPredefinedLoadMetricSpecification.html
+  # https://docs.aws.amazon.com/autoscaling/application/APIReference/API_PredictiveScalingPredefinedScalingMetricSpecification.html
   auto_scaling_predictive_metrics = {
     "CPU"               = "ECSServiceCPUUtilization"
     "MEMORY"            = "ECSServiceMemoryUtilization"
     "ALB_REQUEST_COUNT" = "ALBRequestCount"
+  }
+  auto_scaling_predictive_load_metrics = {
+    "CPU"               = "ECSServiceTotalCPUUtilization"
+    "MEMORY"            = "ECSServiceTotalMemoryUtilization"
+    "ALB_REQUEST_COUNT" = "TotalALBRequestCount"
+  }
+  auto_scaling_predictive_scaling_metrics = {
+    "CPU"               = "ECSServiceAverageCPUUtilization"
+    "MEMORY"            = "ECSServiceAverageMemoryUtilization"
+    "ALB_REQUEST_COUNT" = "ALBRequestCountPerTarget"
   }
 }
 
@@ -46,10 +58,15 @@ module "auto_scaling" {
     for policy in var.auto_scaling.target_tracking_policies : {
       name         = policy.name
       target_value = policy.target_value
-      predefined_metric = {
-        type           = local.auto_scaling_target_tracking_metrics[policy.metric]
-        resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
-      }
+      predefined_metric = (policy.metric != null
+        ? {
+          type           = local.auto_scaling_target_tracking_metrics[policy.metric]
+          resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+        }
+        : null
+      )
+      custom_metric              = policy.custom_metric
+      custom_metric_data_queries = policy.custom_metric_data_queries
       scale_in = {
         enabled         = !policy.disable_scale_in
         cooldown_period = policy.scale_in_cooldown
@@ -73,14 +90,34 @@ module "auto_scaling" {
     for policy in var.auto_scaling.predictive_scaling_policies : {
       name         = policy.name
       target_value = policy.target_value
-      predefined_metric_pair = {
-        type           = local.auto_scaling_predictive_metrics[policy.metric]
-        resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
-      }
-      mode                         = policy.mode
-      scheduling_buffer_time       = policy.scheduling_buffer_time
-      max_capacity_breach_behavior = policy.max_capacity_breach_behavior
-      max_capacity_buffer          = policy.max_capacity_buffer
+      predefined_metric_pair = (policy.metric != null
+        ? {
+          type           = local.auto_scaling_predictive_metrics[policy.metric]
+          resource_label = policy.metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+        }
+        : null
+      )
+      predefined_load_metric = (policy.load_metric != null
+        ? {
+          type           = local.auto_scaling_predictive_load_metrics[policy.load_metric]
+          resource_label = policy.load_metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+        }
+        : null
+      )
+      predefined_scaling_metric = (policy.scaling_metric != null
+        ? {
+          type           = local.auto_scaling_predictive_scaling_metrics[policy.scaling_metric]
+          resource_label = policy.scaling_metric == "ALB_REQUEST_COUNT" ? policy.alb_resource_label : null
+        }
+        : null
+      )
+      custom_load_metric_data_queries     = policy.custom_load_metric_data_queries
+      custom_scaling_metric_data_queries  = policy.custom_scaling_metric_data_queries
+      custom_capacity_metric_data_queries = policy.custom_capacity_metric_data_queries
+      mode                                = policy.mode
+      scheduling_buffer_time              = policy.scheduling_buffer_time
+      max_capacity_breach_behavior        = policy.max_capacity_breach_behavior
+      max_capacity_buffer                 = policy.max_capacity_buffer
     }
   ]
   scheduled_actions = [
